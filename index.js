@@ -17,6 +17,7 @@ const allowedOrigins = [
     "https://powderblue-goldfinch-362369.hostingersite.com/"
 ];
 
+
 app.use(cors({
     origin: function (origin, callback) {
         if (!origin || allowedOrigins.includes(origin)) {
@@ -64,6 +65,23 @@ const surveySchema = new mongoose.Schema({
 
 const Survey = mongoose.model("Survey", surveySchema);
 
+// ✅ Post Survey Schema for the `postsurvey` collection
+const postSurveySchema = new mongoose.Schema({
+    demographics: mongoose.Schema.Types.Mixed,
+    knowledgeUnderstanding: [Number],
+    perceivedUsefulness: [Number],
+    trustInAI: [Number],
+    adoptionIntention: [Number],
+    futureOfAI: [Number],
+    overallEvaluation: [Number],
+    textAnswers: mongoose.Schema.Types.Mixed,
+    submittedAt: Date
+}, {
+    collection: "postsurvey"
+});
+
+const PostSurvey = mongoose.model("PostSurvey", postSurveySchema, "postsurvey");
+
 // ✅ Get All Surveys
 app.get("/get/surveys", async (req, res) => {
     try {
@@ -72,6 +90,17 @@ app.get("/get/surveys", async (req, res) => {
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: "Failed to fetch surveys." });
+    }
+});
+
+// ✅ Get All Post Surveys
+app.get("/get/postsurveys", async (req, res) => {
+    try {
+        const surveys = await PostSurvey.find();
+        res.status(200).json(surveys);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to fetch post surveys." });
     }
 });
 

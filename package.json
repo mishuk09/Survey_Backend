@@ -1,4 +1,8 @@
 {
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
   "dependencies": {
     "cloudinary": "^2.7.0",
     "cors": "^2.8.5",
@@ -7,5 +11,8 @@
     "mongoose": "^8.16.2",
     "multer": "^2.0.1",
     "multer-storage-cloudinary": "^4.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
   }
 }
