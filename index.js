@@ -14,7 +14,7 @@ const allowedOrigins = [
     "http://localhost:3000",
     "http://localhost:3001",
     "https://mishukinfo.com",
-    "https://powderblue-goldfinch-362369.hostingersite.com/"
+    "https://powderblue-goldfinch-362369.hostingersite.com"
 ];
 
 
@@ -81,6 +81,145 @@ const postSurveySchema = new mongoose.Schema({
 });
 
 const PostSurvey = mongoose.model("PostSurvey", postSurveySchema, "postsurvey");
+
+// ✅ AI for Sustainable Fertilizer Processing survey (`aisurvey` collection)
+// Rating sections (B–G): title and number of 1–5 statements in each
+const AI_SURVEY_SECTIONS = {
+    B: { title: "Knowledge & Understanding", count: 4 },
+    C: { title: "Perceived Usefulness", count: 5 },
+    D: { title: "Trust in AI", count: 4 },
+    E: { title: "Adoption Intention", count: 3 },
+    F: { title: "Future of AI in Agriculture", count: 3 },
+    G: { title: "Overall Evaluation", count: 3 }
+};
+const AI_SURVEY_DEMOGRAPHICS = ["age", "gender", "education", "farmingType", "farmSize", "experience", "aiUnderstanding"];
+
+const aiSurveySchema = new mongoose.Schema({
+    demographics: {
+        designation: String,
+        age: { type: String, required: true },
+        gender: { type: String, required: true },
+        education: { type: String, required: true },
+        farmingType: { type: String, required: true },
+        farmSize: { type: String, required: true },
+        experience: { type: String, required: true },
+        aiUnderstanding: { type: String, required: true }
+    },
+    ratings: [{
+        _id: false,
+        section: String,
+        title: String,
+        answers: [{
+            _id: false,
+            statement: String,
+            rating: Number
+        }]
+    }],
+    openEnded: {
+        q1: { type: String, required: true },
+        q2: { type: String, required: true },
+        q3: { type: String, required: true }
+    },
+    createdAt: { type: Date, default: Date.now }
+}, {
+    collection: "aisurvey"
+});
+
+const AiSurvey = mongoose.model("AiSurvey", aiSurveySchema, "aisurvey");
+
+const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
+
+function validateAiSurvey(body) {
+    const errors = [];
+    const { demographics, ratings, openEnded } = body || {};
+
+    if (!demographics || typeof demographics !== "object") {
+        errors.push("demographics is required");
+    } else {
+        AI_SURVEY_DEMOGRAPHICS.forEach((key) => {
+            if (!isNonEmptyString(demographics[key])) errors.push(`demographics.${key} is required`);
+        });
+        if (demographics.designation !== undefined && typeof demographics.designation !== "string") {
+            errors.push("demographics.designation must be a string");
+        }
+    }
+
+    const sectionIds = Object.keys(AI_SURVEY_SECTIONS);
+    if (!Array.isArray(ratings) || ratings.length !== sectionIds.length) {
+        errors.push(`ratings must be an array of ${sectionIds.length} sections (${sectionIds.join(", ")})`);
+    } else {
+        const seen = ratings.map((r) => r && r.section);
+        sectionIds.forEach((id) => {
+            if (seen.filter((s) => s === id).length !== 1) errors.push(`ratings must contain section ${id} exactly once`);
+        });
+        ratings.forEach((r, i) => {
+            const def = r && AI_SURVEY_SECTIONS[r.section];
+            if (!def) return errors.push(`ratings[${i}].section must be one of ${sectionIds.join(", ")}`);
+            if (!Array.isArray(r.answers) || r.answers.length !== def.count) {
+                return errors.push(`ratings section ${r.section} must have ${def.count} answers`);
+            }
+            r.answers.forEach((a, j) => {
+                if (!a || !isNonEmptyString(a.statement)) errors.push(`ratings section ${r.section} answer ${j + 1}: statement is required`);
+                if (!a || !Number.isInteger(a.rating) || a.rating < 1 || a.rating > 5) {
+                    errors.push(`ratings section ${r.section} answer ${j + 1}: rating must be a whole number from 1 to 5`);
+                }
+            });
+        });
+    }
+
+    if (!openEnded || typeof openEnded !== "object") {
+        errors.push("openEnded is required");
+    } else {
+        ["q1", "q2", "q3"].forEach((key) => {
+            if (!isNonEmptyString(openEnded[key])) errors.push(`openEnded.${key} is required`);
+        });
+    }
+
+    return errors;
+}
+
+// ✅ Submit AI Survey
+app.post("/api/ai-survey", async (req, res) => {
+    const errors = validateAiSurvey(req.body);
+    if (errors.length) {
+        return res.status(400).json({ message: "Invalid survey data.", errors });
+    }
+
+    try {
+        const { demographics, ratings, openEnded } = req.body;
+        const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, typeof obj[k] === "string" ? obj[k].trim() : obj[k]]));
+
+        const saved = await AiSurvey.create({
+            demographics: pick(demographics, ["designation", ...AI_SURVEY_DEMOGRAPHICS]),
+            // Store sections in B–G order with the official title
+            ratings: Object.keys(AI_SURVEY_SECTIONS).map((id) => {
+                const r = ratings.find((x) => x.section === id);
+                return {
+                    section: id,
+                    title: AI_SURVEY_SECTIONS[id].title,
+                    answers: r.answers.map((a) => ({ statement: a.statement.trim(), rating: a.rating }))
+                };
+            }),
+            openEnded: pick(openEnded, ["q1", "q2", "q3"])
+        });
+
+        res.status(201).json({ message: "AI survey saved successfully!", id: saved._id });
+    } catch (error) {
+        console.error("AI survey save error:", error);
+        res.status(500).json({ message: "Failed to save AI survey." });
+    }
+});
+
+// ✅ Get All AI Surveys (newest first)
+app.get("/get/ai-survey", async (req, res) => {
+    try {
+        const surveys = await AiSurvey.find().sort({ createdAt: -1 });
+        res.status(200).json(surveys);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Failed to fetch AI surveys." });
+    }
+});
 
 // ✅ Get All Surveys
 app.get("/get/surveys", async (req, res) => {
