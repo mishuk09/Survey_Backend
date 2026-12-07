@@ -92,10 +92,12 @@ const AI_SURVEY_SECTIONS = {
     F: { title: "Future of AI in Agriculture", count: 3 },
     G: { title: "Overall Evaluation", count: 3 }
 };
-const AI_SURVEY_DEMOGRAPHICS = ["age", "gender", "education", "farmingType", "farmSize", "experience", "aiUnderstanding"];
+const AI_SURVEY_DEMOGRAPHICS = ["name", "email", "age", "gender", "education", "farmingType", "farmSize", "experience", "aiUnderstanding"];
 
 const aiSurveySchema = new mongoose.Schema({
     demographics: {
+        name: { type: String, required: true, trim: true },
+        email: { type: String, required: true, trim: true, lowercase: true },
         designation: String,
         age: { type: String, required: true },
         gender: { type: String, required: true },
@@ -127,6 +129,7 @@ const aiSurveySchema = new mongoose.Schema({
 
 const AiSurvey = mongoose.model("AiSurvey", aiSurveySchema, "aisurvey");
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
 
 function validateAiSurvey(body) {
@@ -139,6 +142,9 @@ function validateAiSurvey(body) {
         AI_SURVEY_DEMOGRAPHICS.forEach((key) => {
             if (!isNonEmptyString(demographics[key])) errors.push(`demographics.${key} is required`);
         });
+        if (isNonEmptyString(demographics.email) && !EMAIL_PATTERN.test(demographics.email.trim())) {
+            errors.push("demographics.email must be a valid email address");
+        }
         if (demographics.designation !== undefined && typeof demographics.designation !== "string") {
             errors.push("demographics.designation must be a string");
         }
@@ -190,7 +196,10 @@ app.post("/api/ai-survey", async (req, res) => {
         const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, typeof obj[k] === "string" ? obj[k].trim() : obj[k]]));
 
         const saved = await AiSurvey.create({
-            demographics: pick(demographics, ["designation", ...AI_SURVEY_DEMOGRAPHICS]),
+            demographics: {
+                ...pick(demographics, ["designation", ...AI_SURVEY_DEMOGRAPHICS]),
+                email: demographics.email.trim().toLowerCase()
+            },
             // Store sections in B–G order with the official title
             ratings: Object.keys(AI_SURVEY_SECTIONS).map((id) => {
                 const r = ratings.find((x) => x.section === id);
